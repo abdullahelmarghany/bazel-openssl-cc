@@ -1,0 +1,59 @@
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+config_setting(
+    name = "portable",
+    flag_values = {"//:use-no-asm-fallback": "true"},
+)
+
+cc_test(
+    name = "smoke",
+    srcs = ["//generator:smoke_test.c"],
+    copts = select({
+        ":portable": ["-DEXPECT_NO_ASM"],
+        "//conditions:default": [],
+    }),
+    deps = ["//:ssl"],
+)
+
+py_test(
+    name = "environment_test",
+    srcs = [
+        "environment_test.py",
+        "//generator:common.py",
+        "//generator:generate_constants.py",
+    ],
+    imports = ["../generator"],
+)
+
+py_test(
+    name = "notices_test",
+    srcs = ["notices_test.py"],
+    args = [
+        "$(rootpath //:openssl_license)",
+        "$(rootpath //:openssl_authors)",
+        "$(rootpath @openssl_src//:package_metadata)",
+        "$(rootpath @openssl_src//:license)",
+    ],
+    data = [
+        "//:openssl_authors",
+        "//:openssl_license",
+        "@openssl_src//:license",
+        "@openssl_src//:package_metadata",
+    ],
+)
+
+py_test(
+    name = "reproducibility_test",
+    srcs = ["reproducibility_test.py"],
+    args = [
+        "$(rootpath @openssl_src//:generation-manifest.json)",
+        "$(rootpath @openssl_repro//:generation-manifest.json)",
+        "$(rootpath //generator:launch.pl)",
+    ],
+    data = [
+        "//generator:launch.pl",
+        "@openssl_repro//:generation-manifest.json",
+        "@openssl_src//:generation-manifest.json",
+    ],
+)

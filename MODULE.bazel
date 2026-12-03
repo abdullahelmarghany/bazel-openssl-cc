@@ -1,5 +1,17 @@
-module(name = "openssl_generator")
+module(
+    name = "openssl",
+    version = "3.5.9",
+)
 
-bazel_dep(name = "buildifier_prebuilt", version = "8.5.1")
-bazel_dep(name = "rules_perl", version = "2.0.0")
+bazel_dep(name = "bazel_skylib", version = "1.8.2")
+bazel_dep(name = "platforms", version = "1.0.0")
+bazel_dep(name = "rules_cc", version = "0.2.17")
+bazel_dep(name = "package_metadata", version = "0.0.13")
 bazel_dep(name = "rules_python", version = "1.9.0")
+
+openssl = use_extension("//:extensions.bzl", "openssl")
+openssl.source(name = "openssl_src")
+use_repo(openssl, "openssl_src")
+
+repro = use_extension("//:extensions.bzl", "repro")
+use_repo(repro, "openssl_repro")

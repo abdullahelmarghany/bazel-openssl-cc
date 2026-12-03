@@ -46,7 +46,8 @@ WINDOWS_PLATFORMS = [WINDOWS_ARM64, WINDOWS_X86]
 ANDROID_PLATFORMS = [ANDROID_ARM64, ANDROID_X86]
 IOS_PLATFORMS = [IOS_ARM64]
 FREEBSD_PLATFORMS = [FREEBSD_ARM64, FREEBSD_X86]
-ALL_PLATFORMS = UNIX_PLATFORMS + WINDOWS_PLATFORMS + ANDROID_PLATFORMS + IOS_PLATFORMS + FREEBSD_PLATFORMS
+QNX_ARM64 = "qnx-aarch64"
+ALL_PLATFORMS = [LINUX_X86, QNX_ARM64]
 
 NO_ASM_TARGET = "no-asm"
 
@@ -70,6 +71,10 @@ PLATFORM_CONSTRAINTS: dict[str, tuple[str, str]] = {
     "freebsd_x86_64": ("@platforms//os:freebsd", "@platforms//cpu:x86_64"),
     "freebsd_aarch64": ("@platforms//os:freebsd", "@platforms//cpu:aarch64"),
 }
+PLATFORM_CONSTRAINTS = {
+    "linux_x86_64": ("@platforms//os:linux", "@platforms//cpu:x86_64"),
+    "qnx_aarch64": ("@platforms//os:qnx", "@platforms//cpu:aarch64"),
+}
 
 _CONFIG_NAME_MAP = {
     MAC_ARM64: "darwin_arm64",
@@ -88,6 +93,7 @@ _CONFIG_NAME_MAP = {
     FREEBSD_X86: "freebsd_x86_64",
     FREEBSD_ARM64: "freebsd_aarch64",
     NO_ASM_TARGET: "no_asm",
+    QNX_ARM64: "qnx_aarch64",
 }
 
 

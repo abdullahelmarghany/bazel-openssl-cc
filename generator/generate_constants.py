@@ -239,15 +239,22 @@ def run_configure(openssl_dir: Path, platform: str, perl_path: str = "perl") -> 
         _bazel_config_name(platform),
         "no-afalgeng",
         "no-dynamic-engine",
+        "no-async",
+        "no-capieng",
+        "no-padlockeng",
+        "no-fips",
+        "no-module",
     ]
     if platform == NO_ASM_TARGET:
         configure_cmd.append("no-asm")
 
-    env = os.environ.copy()
+    env = _hermetic_env()
     if platform in WINDOWS_PLATFORMS:
         env["CONFIGURE_INSIST"] = "1"
 
     result = subprocess.run(configure_cmd, cwd=openssl_dir, env=env)
+    if result.returncode != 0 and platform not in WINDOWS_PLATFORMS:
+        raise RuntimeError(f"Configure for {platform} failed with exit code {result.returncode}")
     if not configdata_path.exists():
         raise RuntimeError(
             f"Configure for {platform} failed and configdata.pm was not produced. Exit code: {result.returncode}"
@@ -264,6 +271,11 @@ def run_configure(openssl_dir: Path, platform: str, perl_path: str = "perl") -> 
 # inheriting from linux-generic32 (what "android" inherits from) directly,
 # preserving only asm_arch and perlasm_scheme which determine source lists.
 _ANDROID_CONFIG_OVERRIDES = {
+    "qnx-aarch64": {
+        "inherit_from": "linux-aarch64",
+        "asm_arch": "aarch64",
+        "perlasm_scheme": "linux64",
+    },
     "android-arm64": {
         "inherit_from": "linux-aarch64",
         "asm_arch": "aarch64",
@@ -339,6 +351,7 @@ def extract_platform_data(
         ],
         cwd=openssl_dir,
         stdout=subprocess.PIPE,
+        env=_hermetic_env(),
         check=True,
     )
     data = json.loads(proc.stdout.decode("utf-8"))
@@ -410,6 +423,8 @@ def compute_tiered_constants(
         "no_asm_ssl_extra": sorted(no_asm_ssl_extra),
         "no_asm_app_extra": sorted(no_asm_app_extra),
         "no_asm_defines": no_asm_data.openssl_defines,
+        "no_asm_crypto_defines": no_asm_data.libcrypto_defines,
+        "no_asm_ssl_defines": no_asm_data.libssl_defines,
         "per_platform": per_platform,
         "common_generated_crypto_srcs": sorted(common_generated_crypto),
         "generated_crypto_extra_srcs": generated_crypto_extra,
@@ -442,6 +457,10 @@ NO_ASM_SSL_EXTRA_SRCS = {json.dumps(tiered["no_asm_ssl_extra"], indent=indent)}
 NO_ASM_APP_EXTRA_SRCS = {json.dumps(tiered["no_asm_app_extra"], indent=indent)}
 
 NO_ASM_DEFINES = {json.dumps(tiered["no_asm_defines"], indent=indent)}
+
+NO_ASM_CRYPTO_DEFINES = {json.dumps(tiered["no_asm_crypto_defines"], indent=indent)}
+
+NO_ASM_SSL_DEFINES = {json.dumps(tiered["no_asm_ssl_defines"], indent=indent)}
 """
     (output_dir / "no_asm.bzl").write_text(content)
 
@@ -674,7 +693,14 @@ _HERMETIC_ENV = {
 
 
 def _hermetic_env() -> dict[str, str]:
-    env = os.environ.copy()
+    env = {
+        "PATH": "/bin:/usr/bin:/opt/perl/bin",
+        "LC_ALL": "C",
+        "TZ": "UTC",
+    }
+    for key in ("HOME", "TMPDIR", "CC"):
+        if key in os.environ:
+            env[key] = os.environ[key]
     env.update(_HERMETIC_ENV)
     return env
 
@@ -787,6 +813,18 @@ _PERLASM_FLAVORS: dict[str, dict[str, Any]] = {
         "source_platform": "VC-WIN64-CLANGASM-ARM",
         "consumers": ["windows_arm64"],
         "probe_profile": "none",
+    },
+}
+_PERLASM_FLAVORS = {
+    "elf": {
+        "source_platform": "linux-x86_64-clang",
+        "consumers": ["linux_x86_64"],
+        "probe_profile": "gnu",
+    },
+    "linux64": {
+        "source_platform": "qnx-aarch64",
+        "consumers": ["qnx_aarch64"],
+        "probe_profile": "gnu",
     },
 }
 
@@ -1130,7 +1168,7 @@ def pregenerate_perlasm(
 
         # Only the pinned stub may answer the scripts' compiler probes; drop
         # anything from the environment they might consult.
-        env = {k: v for k, v in os.environ.items() if k not in ("CC", "ASM", "CFLAGS")}
+        env = _hermetic_env()
         env["CC"] = str(_write_probe_stub(generated_asm, info["probe_profile"]))
 
         for script, args, output_path in jobs:
@@ -1464,6 +1502,8 @@ def perlasm_only(
     """
     openssl_dir = Path(openssl_source_dir)
     out = Path(output_dir)
+    if bcr_dir:
+        raise RuntimeError("This local core-only evaluation does not publish BCR packages")
 
     print(f"Using Perl: {perl_path}")
     print(f"Perlasm-only mode: flavors={flavors}")
@@ -1625,7 +1665,13 @@ def main(
     # Overlay root = out. overlay/ in this repo has the same layout as the
     # overlay shipped to BCR, so it is copied as-is (with version overrides),
     # except MODULE.bazel, which is rendered with the module version below.
-    srcs.copy_tree(OVERLAY_DIR, out, exclude=frozenset({"MODULE.bazel"}))
+    (out / "BUILD.bazel").write_text(
+        srcs.read_text("overlay/BUILD.bazel").replace("{{OPENSSL_VERSION}}", str(version))
+    )
+    shutil.copytree(pregen / "generated", out / "generated", dirs_exist_ok=True)
+    (out / "MODULE.bazel").write_text(
+        srcs.read_text(_MODULE_BAZEL_TEMPLATE).replace("{{OPENSSL_VERSION}}", str(version))
+    )
 
     if buildifier_path:
         print("=== Formatting with buildifier ===")

@@ -1,6 +1,45 @@
-# The generator lives in //generator; this alias keeps the documented
-# `bazel run //:generate` entry point.
+# Fetching this target generates the repository and exposes its manifest.
 alias(
     name = "generate",
-    actual = "//generator:generate",
+    actual = "@openssl_src//:generation-manifest.json",
+)
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "extensions.bzl",
+    "repositories.bzl",
+    "pins.bzl",
+])
+
+exports_files([
+    "overlay/BUILD.bazel",
+    "overlay/MODULE.bazel",
+    "overlay/bazel/batch_dofile.pl",
+    "pregen/BUILD.bazel",
+])
+
+alias(
+    name = "crypto",
+    actual = "@openssl_src//:crypto",
+)
+
+alias(
+    name = "ssl",
+    actual = "@openssl_src//:ssl",
+)
+
+alias(
+    name = "openssl_license",
+    actual = "@openssl_src//:LICENSE.txt",
+)
+
+alias(
+    name = "openssl_authors",
+    actual = "@openssl_src//:AUTHORS.md",
+)
+
+alias(
+    name = "use-no-asm-fallback",
+    actual = "@openssl_src//:use-no-asm-fallback",
 )
